@@ -24,6 +24,8 @@ jobs:
           headers = {h['key'].lower():h['value'] for h in rules[0]['headers']}
           assert headers['x-content-type-options']=='nosniff'
           assert headers['x-frame-options']=='DENY'
+          assert headers['cross-origin-opener-policy']=='same-origin'
+          assert headers['x-permitted-cross-domain-policies']=='none'
           assert 'max-age=31536000' in headers['strict-transport-security']
           csp = {x.strip().split()[0]:x.strip().split()[1:] for x in headers['content-security-policy'].split(';') if x.strip()}
           for k in ('script-src','object-src','frame-ancestors','base-uri','form-action'):

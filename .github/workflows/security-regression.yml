@@ -1,0 +1,41 @@
+name: Security regression
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Verify static site security headers and page structure
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from html.parser import HTMLParser
+          configuration = json.loads(Path('vercel.json').read_text())
+          rules = [r for r in configuration['headers'] if r['source']=='/(.*)']
+          assert len(rules)==1
+          headers = {h['key'].lower():h['value'] for h in rules[0]['headers']}
+          assert headers['x-content-type-options']=='nosniff'
+          assert headers['x-frame-options']=='DENY'
+          assert 'max-age=31536000' in headers['strict-transport-security']
+          csp = {x.strip().split()[0]:x.strip().split()[1:] for x in headers['content-security-policy'].split(';') if x.strip()}
+          for k in ('script-src','object-src','frame-ancestors','base-uri','form-action'):
+              assert csp[k]==["'none'"], k
+          class StaticPage(HTMLParser):
+              def handle_starttag(self,tag,attrs):
+                  attributes=dict(attrs)
+                  assert tag not in ('iframe','object','embed','form','base'), tag
+                  if tag=='script':
+                      assert attributes.get('type')=='application/ld+json' and 'src' not in attributes
+                  assert not any(k.startswith('on') for k,v in attrs)
+          for page in Path('.').glob('*.html'):
+              StaticPage().feed(page.read_text(encoding='utf-8'))
+          print('Static security regression passed')
+          PY
